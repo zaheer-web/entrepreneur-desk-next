@@ -1,0 +1,44 @@
+name: Entrepreneur Desk CI/CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.2
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          password: ${{ secrets.PASSWORD }}
+          port: 22
+          envs: ENV_FILE
+          script: |
+            set -e
+            cd /var/www/entrepreneur-desk-next
+            git fetch origin main
+            git reset --hard origin/main
+            printf '%s\n' "$ENV_FILE" > .env
+            npm ci
+            rm -rf .next-new
+            NEXT_DIST_DIR=.next-new npm run build
+            rm -rf .next && mv .next-new .next
+            PORT=5080 pm2 restart entrepreneur-desk --update-env || PORT=5080 pm2 start npm --name entrepreneur-desk -- start
+            pm2 save

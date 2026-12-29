@@ -1,0 +1,3 @@
+import { sitemap } from "@/server/sitemap";
+export const dynamic = "force-dynamic";
+export const GET = () => sitemap();
